@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>求职材料网页与二维码工具</title>
+  <style>
+    :root { color-scheme: light; --brand:#245b91; --line:#dfe6ef; --muted:#66758a; --bg:#f3f6fa; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,"Microsoft YaHei",sans-serif; color:#1f2933; background:var(--bg); }
+    header { padding:24px 20px; color:white; background:var(--brand); }
+    header h1 { max-width:1120px; margin:auto; font-size:23px; }
+    main { max-width:1120px; margin:auto; padding:24px 16px 48px; }
+    .layout { display:grid; grid-template-columns:minmax(280px,360px) minmax(0,1fr); gap:18px; }
+    .panel { background:white; border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 2px 10px #1f293309; }
+    h2 { margin:0 0 14px; font-size:17px; }
+    label { display:block; margin:12px 0 6px; font-weight:650; }
+    input, textarea, select { width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:10px 11px; font:inherit; }
+    textarea { min-height:70px; resize:vertical; }
+    button { min-height:42px; border:0; border-radius:8px; padding:9px 13px; font:inherit; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .primary { color:white; background:var(--brand); }
+    .secondary { color:var(--brand); background:#edf3f8; }
+    .danger { color:#9e2f2f; background:#fff0f0; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+    .fileInput { padding:7px; }
+    .materials { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+    .card { position:relative; overflow:hidden; border:1px solid var(--line); border-radius:11px; background:white; }
+    .thumb { height:150px; display:grid; place-items:center; overflow:hidden; background:#edf3f8; }
+    .thumb img { width:100%; height:100%; object-fit:contain; }
+    .thumb .mark { font-size:32px; font-weight:800; color:var(--brand); }
+    .cardMain { padding:12px; }
+    .cardMain h3 { margin:0; font-size:14px; overflow-wrap:anywhere; }
+    .cardMain p { margin:5px 0 0; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .cardMain button { width:100%; margin-top:10px; }
+    .status { min-height:24px; margin:12px 0 0; color:var(--muted); }
+    .status.error { color:#a72b2b; }
+    .status.ok { color:#23734a; }
+    .qrBox { display:none; margin-top:14px; text-align:center; }
+    .qrBox img { max-width:min(320px,100%); border:1px solid var(--line); border-radius:8px; }
+    .qrBox a { display:inline-block; margin-top:10px; }
+    .hint { color:var(--muted); font-size:12px; line-height:1.6; }
+    dialog { width:min(760px,calc(100% - 24px)); border:0; border-radius:14px; padding:0; }
+    dialog form { max-height:85vh; overflow:auto; padding:18px; }
+    dialog .actions { justify-content:flex-end; }
+    @media (max-width:760px) { .layout { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header><h1>求职材料网页与二维码工具</h1></header>
+  <main>
+    <div class="layout">
+      <aside class="panel">
+        <h2>页面信息</h2>
+        <label for="name">姓名或页面标题</label>
+        <input id="name" placeholder="输入姓名或页面标题">
+        <label for="subtitle">副标题</label>
+        <input id="subtitle" placeholder="学校、专业、求职方向等（可选）">
+        <label for="password">访问密码</label>
+        <input id="password" type="password" minlength="8" autocomplete="new-password" placeholder="至少 8 位，建议自动生成">
+        <div class="actions">
+          <button class="secondary" id="generatePassword" type="button">生成密码</button>
+          <button class="secondary" id="addFiles" type="button">添加文件或图片</button>
+        </div>
+        <input class="fileInput" id="files" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip" hidden>
+        <p class="hint">文件只在你的浏览器中处理，不会上传给本工具。支持图片、PDF 和常见文档；每个文件最多 3 MiB，所有文件合计最多 12 MiB。</p>
+      </aside>
+
+      <section class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <h2 style="margin-bottom:0">材料列表</h2>
+          <button class="secondary" id="clearAll" type="button">清空</button>
+        </div>
+        <div class="materials" id="materials" style="margin-top:14px"></div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+
+    <section class="panel" style="margin-top:18px">
+      <h2>生成与发布</h2>
+      <div class="actions">
+        <button class="primary" id="downloadPage" type="button">下载加密材料网页</button>
+        <button class="primary" id="makeQr" type="button">生成二维码</button>
+      </div>
+      <label for="siteUrl">材料网页的 HTTPS 网址</label>
+      <input id="siteUrl" inputmode="url" placeholder="先上传材料网页到你自己的托管账号，再粘贴网址">
+      <p class="hint">使用方法：下载加密材料网页 → 上传到你自己的 GitHub Pages 或其他静态网页托管 → 把网页网址粘贴到上方 → 生成二维码。请用其他渠道把密码告诉查看者。任何拿到网址和密码的人都能查看材料。</p>
+      <div class="qrBox" id="qrBox"><img id="qrImage" alt="求职材料二维码"><br><a id="downloadQr" download="resume-material-qr.png">下载二维码 PNG</a></div>
+    </section>
+  </main>
+
+  <dialog id="itemDialog">
+    <form id="itemForm" method="dialog">
+      <h2>材料信息</h2>
+      <label for="itemTitle">标题</label>
+      <input id="itemTitle" required>
+      <label for="itemSection">分组</label>
+      <input id="itemSection" value="学业成绩">
+      <label for="itemDescription">说明</label>
+      <textarea id="itemDescription"></textarea>
+      <input id="itemId" type="hidden">
+      <div class="actions">
+        <button class="secondary" id="cancelItem" type="button">取消</button>
+        <button class="primary" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="qrcode.min.js"></script>
+  <script>
+    const state = { items: [] };
+    const $ = id => document.getElementById(id);
+    const status = $("status");
+
+    function setStatus(message, kind = "") {
+      status.textContent = message;
+      status.className = "status " + kind;
+    }
+
+    function randomPassword() {
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+      let result = "";
+      const limit = Math.floor(256 / alphabet.length) * alphabet.length;
+      while (result.length < 24) {
+        const values = crypto.getRandomValues(new Uint8Array(32));
+        for (const value of values) {
+          if (value >= limit) continue;
+          result += alphabet[value % alphabet.length];
+          if (result.length === 24) break;
+        }
+      }
+      $("password").value = result;
+      setStatus("已生成随机访问密码，请立即妥善保存。", "ok");
+    }
+
+    function fileExtension(name) {
+      const dot = name.lastIndexOf(".");
+      return dot >= 0 ? name.slice(dot + 1).toUpperCase() : "FILE";
+    }
+
+    async function readFile(file) {
+      if (file.size > 3 * 1024 * 1024) throw new Error(file.name + " 超过 3 MiB。");
+      const data = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      const chunkSize = 0x8000;
+      for (let offset = 0; offset < data.length; offset += chunkSize) {
+        binary += String.fromCharCode(...data.subarray(offset, offset + chunkSize));
+      }
+      return btoa(binary);
+    }
+
+    function renderItems() {
+      const root = $("materials");
+      root.replaceChildren();
+      if (!state.items.length) {
+        const empty = document.createElement("p");
+        empty.className = "hint";
+        empty.textContent = "还没有材料，请点击“添加文件或图片”。";
+        root.append(empty);
+        return;
+      }
+      for (const item of state.items) {
+        const card = document.createElement("article");
+        card.className = "card";
+        const thumb = document.createElement("div");
+        thumb.className = "thumb";
+        if (item.mime.startsWith("image/")) {
+          const image = document.createElement("img");
+          image.src = "data:" + item.mime + ";base64," + item.data;
+          image.alt = item.title;
+          thumb.append(image);
+        } else {
+          const mark = document.createElement("span");
+          mark.className = "mark";
+          mark.textContent = fileExtension(item.filename);
+          thumb.append(mark);
+        }
+        const main = document.createElement("div");
+        main.className = "cardMain";
+        const title = document.createElement("h3");
+        title.textContent = item.title;
+        const description = document.createElement("p");
+        description.textContent = item.section + " · " + item.filename;
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "secondary";
+        edit.textContent = "编辑";
+        edit.addEventListener("click", () => editItem(item.id));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "danger";
+        remove.textContent = "删除";
+        remove.style.marginLeft = "8px";
+        remove.style.width = "calc(100% - 8px)";
+        remove.addEventListener("click", () => {
+          state.items = state.items.filter(value => value.id !== item.id);
+          renderItems();
+        });
+        main.append(title, description, edit, remove);
+        card.append(thumb, main);
+        root.append(card);
+      }
+    }
+
+    function editItem(id) {
+      const item = state.items.find(value => value.id === id);
+      if (!item) return;
+      $("itemId").value = id;
+      $("itemTitle").value = item.title;
+      $("itemSection").value = item.section;
+      $("itemDescription").value = item.description;
+      $("itemDialog").showModal();
+    }
+
+    function base64Bytes(bytes) {
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      return btoa(binary);
+    }
+
+    async function createPayload() {
+      if (!state.items.length) throw new Error("请先添加至少一个文件或图片。");
+      const totalBytes = state.items.reduce((sum, item) => sum + Math.ceil(item.data.length * 3 / 4), 0);
+      if (totalBytes > 12 * 1024 * 1024) throw new Error("所有材料合计不能超过 12 MiB。");
+      const password = $("password").value;
+      if (password.length < 8) throw new Error("访问密码至少需要 8 位。");
+      const plaintext = new TextEncoder().encode(JSON.stringify({
+        name: $("name").value.trim(),
+        subtitle: $("subtitle").value.trim(),
+        items: state.items
+      }));
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const passwordKey = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(password),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      const key = await crypto.subtle.deriveKey(
+        { name:"PBKDF2", salt, iterations:600000, hash:"SHA-256" },
+        passwordKey,
+        { name:"AES-GCM", length:256 },
+        false,
+        ["encrypt"]
+      );
+      const encrypted = await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, plaintext);
+      return {
+        version:1,
+        salt:base64Bytes(salt),
+        iv:base64Bytes(iv),
+        ciphertext:base64Bytes(new Uint8Array(encrypted))
+      };
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    $("generatePassword").addEventListener("click", randomPassword);
+    $("addFiles").addEventListener("click", () => $("files").click());
+    $("files").addEventListener("change", async event => {
+      try {
+        for (const file of event.target.files) {
+          const currentBytes = state.items.reduce((sum, item) => sum + Math.ceil(item.data.length * 3 / 4), 0);
+          if (currentBytes + file.size > 12 * 1024 * 1024) throw new Error("所有材料合计不能超过 12 MiB。");
+          const data = await readFile(file);
+          state.items.push({
+            id: crypto.randomUUID(),
+            title:file.name,
+            filename:file.name,
+            section:"材料",
+            description:"",
+            mime:file.type || "application/octet-stream",
+            data
+          });
+        }
+        renderItems();
+        setStatus("已添加 " + event.target.files.length + " 个材料。", "ok");
+      } catch (error) {
+        setStatus(error.message, "error");
+      } finally {
+        event.target.value = "";
+      }
+    });
+    $("itemForm").addEventListener("submit", event => {
+      event.preventDefault();
+      const item = state.items.find(value => value.id === $("itemId").value);
+      if (item) {
+        item.title = $("itemTitle").value.trim();
+        item.section = $("itemSection").value.trim() || "材料";
+        item.description = $("itemDescription").value.trim();
+      }
+      $("itemDialog").close();
+      renderItems();
+    });
+    $("cancelItem").addEventListener("click", () => $("itemDialog").close());
+    $("clearAll").addEventListener("click", () => {
+      if (state.items.length && !confirm("清空当前材料列表？")) return;
+      state.items = [];
+      renderItems();
+      setStatus("材料列表已清空。");
+    });
+
+    $("downloadPage").addEventListener("click", async () => {
+      try {
+        setStatus("正在本机加密并生成材料网页…");
+        const payload = await createPayload();
+        const response = await fetch("./viewer-template.html", { cache:"no-store" });
+        if (!response.ok) throw new Error("无法读取网页模板，请重新打开工具。");
+        const template = await response.text();
+        const marker = "const EMBEDDED_PAYLOAD = null;";
+        if (!template.includes(marker)) throw new Error("网页模板版本不兼容，请更新工具。");
+        const page = template.replace(marker, "const EMBEDDED_PAYLOAD = " + JSON.stringify(payload) + ";");
+        downloadBlob(new Blob([page], { type:"text/html;charset=utf-8" }), "resume-materials.html");
+        setStatus("加密材料网页已下载；网页和文件都只在本机生成。", "ok");
+      } catch (error) { setStatus(error.message, "error"); }
+    });
+
+    $("makeQr").addEventListener("click", async () => {
+      try {
+        const url = $("siteUrl").value.trim();
+        if (url.length > 2048) throw new Error("二维码网址最多 2048 个字符。");
+        let parsed;
+        try { parsed = new URL(url); } catch { throw new Error("请输入完整的网页网址。"); }
+        if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) {
+          throw new Error("二维码网址必须是有效的 HTTPS 地址，不能包含账号或密码。");
+        }
+        setStatus("正在生成二维码…");
+        const holder = document.createElement("div");
+        new QRCode(holder, { text:url, width:320, height:320, correctLevel:QRCode.CorrectLevel.H });
+        const canvas = holder.querySelector("canvas");
+        if (!canvas) throw new Error("二维码生成失败，请检查网址后重试。");
+        const qrUrl = canvas.toDataURL("image/png");
+        $("qrImage").src = qrUrl;
+        $("downloadQr").href = qrUrl;
+        $("qrBox").style.display = "block";
+        setStatus("二维码已生成。", "ok");
+      } catch (error) { setStatus(error.message, "error"); }
+    });
+
+    renderItems();
+  </script>
+</body>
+</html>
