@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; media-src blob:; object-src blob:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <title>求职材料（密码保护）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, "Microsoft YaHei", sans-serif;
+      color: #1f2933;
+      background: #f3f6fa;
+      --brand: #245b91;
+      --muted: #647284;
+      --line: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    .gate { width: min(100% - 32px, 480px); margin: 12vh auto; padding: 28px; background: white; border-radius: 16px; box-shadow: 0 8px 32px #1f29331a; }
+    h1 { margin: 0 0 8px; font-size: 23px; }
+    p { color: var(--muted); line-height: 1.65; }
+    label { display: block; margin: 20px 0 8px; font-weight: 650; }
+    input, button { min-height: 46px; border-radius: 8px; font: inherit; }
+    input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; }
+    button { padding: 10px 16px; border: 0; background: var(--brand); color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    .gate button { width: 100%; margin-top: 12px; }
+    #status { min-height: 24px; margin-bottom: 0; }
+    .site-header { padding: 28px 20px; color: white; background: var(--brand); }
+    .site-header > div, main { width: min(100% - 32px, 1000px); margin: auto; }
+    .site-header h1 { font-size: 25px; }
+    .site-header p { margin: 6px 0 0; color: #e5eef7; }
+    main { padding: 24px 0 48px; }
+    section { margin-bottom: 28px; }
+    section h2 { padding-left: 10px; border-left: 4px solid var(--brand); color: var(--brand); font-size: 17px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+    .card { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: white; box-shadow: 0 1px 3px #14284614; }
+    .preview { display: grid; min-height: 100px; place-items: center; padding: 10px; background: #eef3f9; }
+    .preview img { display: block; max-width: 100%; max-height: 360px; border-radius: 6px; cursor: zoom-in; object-fit: contain; }
+    .file-mark { color: var(--brand); font-size: 44px; font-weight: 750; }
+    .meta { padding: 14px; }
+    .meta h3 { margin: 0; font-size: 15px; }
+    .meta p { margin: 6px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .actions a { display: inline-block; padding: 8px 12px; border-radius: 7px; color: var(--brand); background: #eef3f9; text-decoration: none; font-size: 13px; }
+    .lightbox { position: fixed; inset: 0; z-index: 5; display: none; place-items: center; padding: 24px; background: #0f1926e8; }
+    .lightbox.open { display: grid; }
+    .lightbox img { max-width: 100%; max-height: 88vh; border-radius: 8px; }
+    .lightbox button { position: absolute; top: 16px; right: 16px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <section class="gate" id="gate">
+    <h1>求职材料</h1>
+    <p>此页面受密码保护。二维码只包含网址；请向材料提供者索取访问密码。</p>
+    <form id="unlock">
+      <label for="password">访问密码</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button id="submit" type="submit">查看材料</button>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+  <header class="site-header" id="header" hidden>
+    <div>
+      <h1 id="candidate"></h1>
+      <p id="subtitle"></p>
+    </div>
+  </header>
+  <main id="materials" hidden></main>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片预览">
+    <button id="closeImage" type="button">关闭</button>
+    <img id="largeImage" alt="">
+  </div>
+  <script>
+    const EMBEDDED_PAYLOAD = null;
+    const form = document.getElementById("unlock");
+    const passwordInput = document.getElementById("password");
+    const submitButton = document.getElementById("submit");
+    const status = document.getElementById("status");
+
+    function decodeBase64(value) {
+      const binary = atob(value);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    function makeLink(url, name, text, openNewTab) {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.textContent = text;
+      if (openNewTab) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      }
+      return link;
+    }
+
+    function renderMaterials(data) {
+      document.getElementById("candidate").textContent = data.name || "求职佐证材料";
+      document.getElementById("subtitle").textContent = data.subtitle || "";
+      document.title = (data.name || "求职材料") + " · 求职佐证材料";
+
+      const groups = new Map();
+      for (const item of data.items) {
+        const sectionName = item.section || "材料";
+        if (!groups.has(sectionName)) groups.set(sectionName, []);
+        groups.get(sectionName).push(item);
+      }
+
+      const main = document.getElementById("materials");
+      for (const [sectionName, items] of groups) {
+        const section = document.createElement("section");
+        const heading = document.createElement("h2");
+        heading.textContent = sectionName;
+        const grid = document.createElement("div");
+        grid.className = "grid";
+
+        for (const item of items) {
+          const bytes = decodeBase64(item.data);
+          const mime = item.mime || "application/octet-stream";
+          const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+          const card = document.createElement("article");
+          card.className = "card";
+          const preview = document.createElement("div");
+          preview.className = "preview";
+          if (mime.startsWith("image/")) {
+            const image = document.createElement("img");
+            image.src = url;
+            image.alt = item.title || item.filename || "材料图片";
+            image.loading = "lazy";
+            image.addEventListener("click", () => {
+              const lightbox = document.getElementById("lightbox");
+              document.getElementById("largeImage").src = url;
+              document.getElementById("largeImage").alt = image.alt;
+              lightbox.classList.add("open");
+            });
+            preview.append(image);
+          } else {
+            const mark = document.createElement("span");
+            mark.className = "file-mark";
+            mark.textContent = (item.filename || "FILE").split(".").pop().slice(0, 5).toUpperCase();
+            preview.append(mark);
+          }
+
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const title = document.createElement("h3");
+          title.textContent = item.title || item.filename || "未命名材料";
+          meta.append(title);
+          if (item.description) {
+            const description = document.createElement("p");
+            description.textContent = item.description;
+            meta.append(description);
+          }
+          const actions = document.createElement("div");
+          actions.className = "actions";
+          actions.append(makeLink(url, item.filename || "material", "下载原文件", false));
+          if (mime === "application/pdf") {
+            actions.append(makeLink(url, "", "打开 PDF", true));
+          }
+          meta.append(actions);
+          card.append(preview, meta);
+          grid.append(card);
+        }
+        section.append(heading, grid);
+        main.append(section);
+      }
+
+      document.getElementById("gate").hidden = true;
+      document.getElementById("header").hidden = false;
+      main.hidden = false;
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submitButton.disabled = true;
+      status.textContent = "正在验证密码…";
+      try {
+        const payload = EMBEDDED_PAYLOAD;
+        if (!payload || payload.version !== 1) throw new Error();
+        const keyMaterial = await crypto.subtle.importKey(
+          "raw",
+          new TextEncoder().encode(passwordInput.value),
+          "PBKDF2",
+          false,
+          ["deriveKey"]
+        );
+        const key = await crypto.subtle.deriveKey(
+          {
+            name: "PBKDF2",
+            salt: decodeBase64(payload.salt),
+            iterations: 600000,
+            hash: "SHA-256"
+          },
+          keyMaterial,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["decrypt"]
+        );
+        const plaintext = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: decodeBase64(payload.iv) },
+          key,
+          decodeBase64(payload.ciphertext)
+        );
+        const data = JSON.parse(new TextDecoder().decode(plaintext));
+        if (!Array.isArray(data.items) || data.items.length === 0) throw new Error();
+        renderMaterials(data);
+        passwordInput.value = "";
+      } catch {
+        status.textContent = "密码错误，或材料暂时无法读取。";
+        passwordInput.value = "";
+        submitButton.disabled = false;
+        passwordInput.focus();
+      }
+    });
+
+    function closeLightbox() {
+      document.getElementById("lightbox").classList.remove("open");
+      document.getElementById("largeImage").removeAttribute("src");
+    }
+    document.getElementById("closeImage").addEventListener("click", closeLightbox);
+    document.getElementById("lightbox").addEventListener("click", event => {
+      if (event.target.id === "lightbox") closeLightbox();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") closeLightbox();
+    });
+  </script>
+</body>
+</html>
